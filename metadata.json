@@ -1,0 +1,6 @@
+{
+  "name": "BriefReady",
+  "description": "Turn vague client chat or email requests into structured, editable project briefs that separate confirmed facts from unclear wording and missing decisions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,216 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBriefOwner(data) {
+      return isVerifiedUser() && data.ownerId == request.auth.uid;
+    }
+
+    function isBriefCollaborator(data) {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && data.collaboratorEmails is list
+        && request.auth.token.email in data.collaboratorEmails;
+    }
+
+    function canAccessParentBrief(briefId) {
+      let parent = get(/databases/$(database)/documents/briefs/$(briefId)).data;
+      return parent != null && (parent.ownerId == request.auth.uid || (request.auth.token.email is string && parent.collaboratorEmails is list && request.auth.token.email in parent.collaboratorEmails));
+    }
+
+    function isParentBriefOwner(briefId) {
+      let parent = get(/databases/$(database)/documents/briefs/$(briefId)).data;
+      return parent != null && parent.ownerId == request.auth.uid;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrief(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerEmail', 'title', 'originalRequest', 'engine',
+          'priority', 'templateId', 'collaboratorEmails', 'confirmed', 'unclear',
+          'missing', 'deliverables', 'questions', 'researchFindings',
+          'discoverySuggestions', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerEmail', 'title', 'originalRequest', 'engine',
+          'priority', 'templateId', 'collaboratorEmails', 'confirmed', 'unclear',
+          'missing', 'deliverables', 'questions', 'researchFindings',
+          'discoverySuggestions', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.originalRequest is string && data.originalRequest.size() >= 1 && data.originalRequest.size() <= 10000
+        && data.engine in ['local', 'gemini']
+        && data.priority in ['high', 'medium', 'low']
+        && data.templateId is string && data.templateId.size() <= 64
+        && data.collaboratorEmails is list && data.collaboratorEmails.size() <= 10
+        && (data.collaboratorEmails.size() == 0 || (data.collaboratorEmails[0] is string && data.collaboratorEmails[0].size() <= 254))
+        && data.confirmed is list && data.confirmed.size() <= 50 && (data.confirmed.size() == 0 || data.confirmed[0] is map)
+        && data.unclear is list && data.unclear.size() <= 50 && (data.unclear.size() == 0 || data.unclear[0] is map)
+        && data.missing is list && data.missing.size() <= 50 && (data.missing.size() == 0 || data.missing[0] is map)
+        && data.deliverables is list && data.deliverables.size() <= 50 && (data.deliverables.size() == 0 || data.deliverables[0] is map)
+        && data.questions is list && data.questions.size() <= 50 && (data.questions.size() == 0 || data.questions[0] is map)
+        && data.researchFindings is list && data.researchFindings.size() <= 25 && (data.researchFindings.size() == 0 || data.researchFindings[0] is map)
+        && data.discoverySuggestions is list && data.discoverySuggestions.size() <= 25 && (data.discoverySuggestions.size() == 0 || data.discoverySuggestions[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['id', 'briefId', 'authorUid', 'authorName', 'authorEmail', 'sectionTag', 'body', 'createdAt'])
+        && data.keys().hasOnly(['id', 'briefId', 'authorUid', 'authorName', 'authorEmail', 'sectionTag', 'body', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.briefId)
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 254
+        && data.sectionTag in ['General', 'Confirmed', 'Unclear', 'Missing', 'Deliverables', 'Questions']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChat(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'briefId', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'briefId', 'messages', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidId(data.briefId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.messages is list && data.messages.size() <= 50 && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /chats/{chatId} {
+        allow get: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(chatId)
+          && isOwner(userId)
+          && isValidChat(incoming(), userId)
+          && incoming().id == chatId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(chatId)
+          && isOwner(userId)
+          && isValidChat(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'briefId', 'messages', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+      }
+    }
+
+    match /briefs/{briefId} {
+      allow get: if isValidId(briefId) && (isBriefOwner(existing()) || isBriefCollaborator(existing()));
+      allow list: if isVerifiedUser()
+        && (resource.data.ownerId == request.auth.uid
+            || (request.auth.token.email is string && resource.data.collaboratorEmails is list && request.auth.token.email in resource.data.collaboratorEmails));
+      allow create: if isVerifiedUser()
+        && isValidId(briefId)
+        && isValidBrief(incoming())
+        && incoming().id == briefId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(briefId)
+        && isValidBrief(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isBriefOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'originalRequest', 'engine', 'priority', 'templateId',
+            'collaboratorEmails', 'confirmed', 'unclear', 'missing',
+            'deliverables', 'questions', 'researchFindings',
+            'discoverySuggestions', 'updatedAt'
+          ]))
+          || (isBriefCollaborator(existing()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deliverables', 'questions', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(briefId) && isBriefOwner(existing());
+
+      match /comments/{commentId} {
+        allow get: if isVerifiedUser() && isValidId(briefId) && isValidId(commentId) && canAccessParentBrief(briefId);
+        allow list: if isVerifiedUser() && isValidId(briefId) && canAccessParentBrief(briefId);
+        allow create: if isVerifiedUser()
+          && isValidId(briefId)
+          && isValidId(commentId)
+          && isValidComment(incoming())
+          && incoming().id == commentId
+          && incoming().briefId == briefId
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && canAccessParentBrief(briefId);
+        allow delete: if isVerifiedUser()
+          && isValidId(briefId)
+          && isValidId(commentId)
+          && (existing().authorUid == request.auth.uid || isParentBriefOwner(briefId));
+      }
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated BriefReady user profile stored privately per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Brief": {
+      "title": "Brief",
+      "description": "Structured project brief separating confirmed facts from unclear wording and missing decisions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "originalRequest": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "engine": { "type": "string", "enum": ["local", "gemini"] },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "templateId": { "type": "string", "maxLength": 64 },
+        "collaboratorEmails": { "type": "array", "description": "Up to 10 verified collaborator email addresses." },
+        "confirmed": { "type": "array" },
+        "unclear": { "type": "array" },
+        "missing": { "type": "array" },
+        "deliverables": { "type": "array" },
+        "questions": { "type": "array" },
+        "researchFindings": { "type": "array" },
+        "discoverySuggestions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ownerEmail",
+        "title",
+        "originalRequest",
+        "engine",
+        "priority",
+        "templateId",
+        "collaboratorEmails",
+        "confirmed",
+        "unclear",
+        "missing",
+        "deliverables",
+        "questions",
+        "researchFindings",
+        "discoverySuggestions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Team collaboration note attached to a specific brief.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "briefId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "sectionTag": { "type": "string", "enum": ["General", "Confirmed", "Unclear", "Missing", "Deliverables", "Questions"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "briefId", "authorUid", "authorName", "authorEmail", "sectionTag", "body", "createdAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Saved client message & follow-up conversation thread linked to a draft brief.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "briefId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "briefId", "messages", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profile keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Private user-owned chat history threads."
+    },
+    "/briefs/{briefId}": {
+      "schema": { "$ref": "#/entities/Brief" },
+      "description": "User-owned and collaborator-shared draft briefs."
+    },
+    "/briefs/{briefId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Collaboration comments scoped to parent brief membership."
+    }
+  }
+}
